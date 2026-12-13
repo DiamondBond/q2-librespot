@@ -248,6 +248,7 @@ async fn get_setup() -> Setup {
     const CACHE: &str = "cache";
     const CACHE_SIZE_LIMIT: &str = "cache-size-limit";
     const BROWSE_SOCKET: &str = "browse-socket";
+    const CARD_APP: &str = "card-app";
     const CONTROL_SOCKET: &str = "control-socket";
     const DEVICE: &str = "device";
     const DEVICE_TYPE: &str = "device-type";
@@ -350,6 +351,7 @@ async fn get_setup() -> Setup {
     const ZEROCONF_BACKEND_SHORT: &str = ""; // no short flag
     const LOCAL_FILE_DIR_SHORT: &str = "l";
     const BROWSE_SOCKET_SHORT: &str = ""; // no short flag
+    const CARD_APP_SHORT: &str = ""; // no short flag
     const CONTROL_SOCKET_SHORT: &str = ""; // no short flag
     const STATUS_FILE_SHORT: &str = ""; // no short flag
     const TEMP_FALLBACK_DIR_SHORT: &str = ""; // no short flag
@@ -704,6 +706,10 @@ async fn get_setup() -> Setup {
         BROWSE_SOCKET,
         "Unix stream socket to bind for Q2 Pod's Spotify browser (the Q2SPOT/1 protocol).",
         "PATH"
+    ).optflag(
+        CARD_APP_SHORT,
+        CARD_APP,
+        "Serve the browse socket as a Q2 Pod card app (2.0.2 and later), and exit with status 0 after five idle minutes.",
     );
 
     #[cfg(feature = "passthrough-decoder")]
@@ -1888,6 +1894,7 @@ async fn get_setup() -> Setup {
     let control_socket = opt_str(CONTROL_SOCKET).map(PathBuf::from);
     let status_file = opt_str(STATUS_FILE).map(PathBuf::from);
     let browse_socket = opt_str(BROWSE_SOCKET).map(PathBuf::from);
+    q2browse::CARD.store(opt_present(CARD_APP), std::sync::atomic::Ordering::Relaxed);
 
     Setup {
         format,
@@ -2096,9 +2103,20 @@ async fn main() {
         q2browse::serve(path, browse_link, signout.clone(), offline.clone());
     }
 
+    let card = q2browse::CARD.load(std::sync::atomic::Ordering::Relaxed);
+    let mut idle_check = tokio::time::interval(Duration::from_secs(10));
+    let mut idle = false;
     loop {
         tokio::select! {
+            _ = idle_check.tick(), if card => {
+                if q2browse::idle(&offline) {
+                    info!("Idle: exiting");
+                    idle = true;
+                    break;
+                }
+            },
             Ok(n) = async { control.as_ref().unwrap().recv(&mut command).await }, if control.is_some() => {
+                q2browse::touch();
                 if !offline.control(&command[..n]) { if let Some(spirc) = spirc.as_ref() {
                     let result = match &command[..n] {
                         b"p" => spirc.play_pause(),
@@ -2274,5 +2292,9 @@ async fn main() {
     tokio::select! {
         _ = tokio::signal::ctrl_c() => (),
         _ = shutdown_tasks.join_all() => (),
+    }
+    // a card app's launcher ends its loop on 0 alone, and starts librespot again after a sign out
+    if card && !idle {
+        exit(1);
     }
 }

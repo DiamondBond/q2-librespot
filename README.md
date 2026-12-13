@@ -1,18 +1,12 @@
 # Shanling Q2 build
 
-This fork runs librespot on the **Shanling Q2** as a Spotify Connect speaker for [Q2 Pod](https://github.com/DiamondBond/q2-pod), which adds **Streaming → Spotify**. It needs Spotify Premium and Q2 Pod V9.9 or later.
+This fork runs librespot on the **Shanling Q2** as a Spotify Connect speaker for [Q2 Pod](https://github.com/DiamondBond/q2-pod), as its **Spotify** card app on **Streaming**. It needs Spotify Premium.
 
-**Install:**
+**Install:** on Q2 Pod 2.0.2 or later, install **Spotify** from **Library → App Store**. Open **Streaming → Spotify**, then pick **Q2** in the Spotify app on a phone on the same Wi-Fi. The login is saved in `.librespot/cache/` and kept by App Store updates; the App Store's **Remove** deletes it with the app. The first start moves the login, downloads, `.cache-size` and `.quality` from `.spotify`, where Q2 Pod 2.0.1 and older kept Spotify, and deletes that folder. By hand: unzip `q2-librespot-*.zip` from the [latest release](https://github.com/DiamondBond/q2-librespot/releases/latest) to the card's root with the Q2 powered off. It holds `.librespot/` for Q2 Pod 2.0.2 and later, and `.spotify/` for 2.0.1 and older.
 
-1. Download `q2-librespot-*.zip` from the [latest release](https://github.com/DiamondBond/q2-librespot/releases/latest).
-2. Power the Q2 off, then put its microSD card in your computer.
-3. Unzip the file to the card's root, so the card has `.spotify/librespot`, `.spotify/run` and `.spotify/aplay.sh`. The leading dot hides the folder on macOS (Cmd+Shift+. in Finder shows it) and Linux.
-4. Eject the card, put it back in the Q2 and power it on.
-5. Open **Streaming → Spotify** on the Q2, then pick **Q2** in the Spotify app on a phone on the same Wi-Fi. The login is saved in `.spotify/cache/`. After each power-on, open **Streaming → Spotify** once to make the Q2 appear in Spotify again.
+Spotify plays and downloads at 320 kbit/s; a file `.librespot/.quality` containing `160` or `96` lowers it, and `.librespot/.cache-size` (such as `4096M`, 2 GB without it) caps the audio cache. Open a Spotify playlist and select **Download Playlist**: **Downloads** shows progress, and **Downloaded Tracks** plays complete cached songs without Wi-Fi. With nothing played, downloaded or browsed for five minutes, the app ends itself; its row starts it again.
 
-To update, replace `.spotify/librespot`, `run` and `aplay.sh` and keep `cache/`. Spotify now plays and downloads at 320 kbit/s, so the cache holds about half the hours it did at 160 (2 GB is about 14 hours), and tracks saved at 160 are fetched again when played or downloaded online; a file `.spotify/.quality` containing `160` keeps the old rate. With q2-librespot v1.6 and a Q2 Pod build supporting playlist downloads, open a Spotify playlist and select **Download Playlist**. **Downloads** shows progress; **Downloaded Tracks** plays complete cached songs without Wi-Fi. The cache limit still applies, so use a cache large enough for the music you want to keep. A saved login opens the offline menu even before any tracks have been cached.
-
-To remove it, delete `.spotify`. Building it yourself and how it works: [contrib/shanlingq2/README](contrib/shanlingq2/README).
+Building it yourself and how it works: [contrib/shanlingq2/README](contrib/shanlingq2/README).
 
 ---
 

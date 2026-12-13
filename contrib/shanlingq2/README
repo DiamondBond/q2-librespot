@@ -2,14 +2,21 @@ Shanling Q2 tools
 =================
 
 The Q2 runs Linux 5.10 on an Ingenic X2000 (MIPS32r2, nan2008, FP64) with
-glibc 2.28, no IPv6 and no CA bundle. librespot runs from the card's .spotify
-folder as a Spotify Connect receiver beside the stock player, and Q2 Pod
-(https://github.com/DiamondBond/q2-pod) starts it, shows what it plays on
-Streaming -> Spotify, and hands it the keys, the DAC and the power timers.
-Nothing is flashed for it.
+glibc 2.28, no IPv6 and no CA bundle. librespot runs from the card as a
+Spotify Connect receiver beside the stock player: on Q2 Pod 2.0.2 and later
+(https://github.com/DiamondBond/q2-pod) as the card app .librespot, a source
+app whose files Q2 Pod reads, and on 2.0.1 and older from .spotify, which that
+firmware's own Spotify page runs. Nothing is flashed for it.
 
   build.sh     hard-float build against the Q2's own glibc, and the card files,
-               in target/shanlingq2/.spotify (copy that folder to the card's root)
+               in target/shanlingq2/.librespot and .spotify (a release zip holds
+               both: each firmware's App Store unpacks only its own)
+  card-run.sh  installed as .librespot/run: the card app's restart loop, ended
+               by librespot's exit 0 after five idle minutes or a TERM
+  q2app, icon.png
+               the card app's manifest (name=Spotify, source=1) and row icon
+  test_card_run.py
+               card-run.sh with a stand-in librespot
   launcher.sh  installed as .spotify/run: librespot in a restart loop, in the
                background, once per boot
   aplay.sh     the subprocess sink: the stock aplay on plughw:0,0, retried for

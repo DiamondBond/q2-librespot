@@ -27,6 +27,31 @@ struct Status {
     at_ms: u64,
     cover: bool,
     serial: u64,
+    /// A download runs: Q2 Pod keeps standby off (a card app's `hold=1`).
+    hold: bool,
+}
+
+/// The file and the state in it, for set_hold and playing.
+static CURRENT: Mutex<Option<(PathBuf, Arc<Mutex<Status>>)>> = Mutex::new(None);
+
+/// Says hold=1 while a download runs, so Q2 Pod's standby doesn't stop it.
+pub fn set_hold(on: bool) {
+    if let Some((path, status)) = CURRENT.lock().unwrap().as_ref() {
+        let mut s = status.lock().unwrap();
+        if s.hold != on {
+            s.hold = on;
+            write_status(path, &s);
+        }
+    }
+}
+
+/// Whether the player plays.
+pub fn playing() -> bool {
+    CURRENT
+        .lock()
+        .unwrap()
+        .as_ref()
+        .is_some_and(|(_, s)| s.lock().unwrap().state == "playing")
 }
 
 impl Status {
@@ -50,8 +75,13 @@ fn now_ms() -> u64 {
     ts.tv_sec as u64 * 1000 + ts.tv_nsec as u64 / 1_000_000
 }
 
+/// s on one line, cut to 255 bytes on a character boundary: Q2 Pod reads 1,534 bytes of the file.
 fn one_line(s: &str) -> String {
-    s.replace(['\n', '\r'], " ")
+    let mut end = s.len().min(255);
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    s[..end].replace(['\n', '\r'], " ")
 }
 
 /// Writes path whole, through a temporary file and a rename, so a reader never sees half of it.
@@ -65,7 +95,7 @@ pub(crate) fn write_atomic(path: &Path, data: &[u8]) {
 
 fn write_status(path: &Path, s: &Status) {
     let out = format!(
-        "state={}\ntrack={}\ntitle={}\nartist={}\nalbum={}\nduration={}\nposition={}\nat={}\ncover={}\n",
+        "state={}\ntrack={}\ntitle={}\nartist={}\nalbum={}\nduration={}\nposition={}\nat={}\ncover={}\nhold={}\n",
         s.state,
         s.track,
         s.title,
@@ -74,7 +104,8 @@ fn write_status(path: &Path, s: &Status) {
         s.duration_ms,
         s.position_ms,
         s.at_ms,
-        s.cover as u8
+        s.cover as u8,
+        s.hold as u8
     );
     write_atomic(path, out.as_bytes());
 }
@@ -108,6 +139,7 @@ pub fn run(
 ) {
     let status = Arc::new(Mutex::new(Status::new("none")));
     write_status(&path, &status.lock().unwrap());
+    *CURRENT.lock().unwrap() = Some((path.clone(), status.clone()));
     let client = Arc::new(HttpClient::new(proxy.as_ref()));
 
     tokio::spawn(async move {
@@ -115,16 +147,18 @@ pub fn run(
             let mut s = status.lock().unwrap();
             match event {
                 PlayerEvent::SessionConnected { .. } => {
-                    let serial = s.serial.wrapping_add(1);
+                    let (serial, hold) = (s.serial.wrapping_add(1), s.hold);
                     *s = Status {
                         serial,
+                        hold,
                         ..Status::new("stopped")
                     };
                 }
                 PlayerEvent::SessionDisconnected { .. } => {
-                    let serial = s.serial.wrapping_add(1);
+                    let (serial, hold) = (s.serial.wrapping_add(1), s.hold);
                     *s = Status {
                         serial,
+                        hold,
                         ..Status::new("none")
                     };
                 }

@@ -73,4 +73,12 @@ llvm-strip$LLVM -o "$R/librespot" target/mipsel-q2-linux-gnu/release/librespot
 cp "$HERE/launcher.sh" "$R/run"
 cp "$HERE/aplay.sh" "$R/"
 chmod +x "$R/run" "$R/aplay.sh"
-echo "$R"
+# The card app, for Q2 Pod 2.0.2 and later; .spotify is for 2.0.1 and older, whose App Store
+# unpacks only that folder (a release zip holds both).
+C="$OUT/.librespot"
+mkdir -p "$C"
+cp "$R/librespot" "$C/q2-librespot"
+cp "$HERE/card-run.sh" "$C/run"
+cp "$HERE/aplay.sh" "$HERE/q2app" "$HERE/icon.png" "$C/"
+chmod +x "$C/run" "$C/aplay.sh" "$C/q2-librespot"
+echo "$R" "$C"

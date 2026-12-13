@@ -2,6 +2,8 @@
 //! response per connection, described in q2-pod's docs/librespot.md. It shares the main loop's
 //! session and Spirc, and keeps nothing between requests: cursors carry the paging state.
 
+#[path = "q2card.rs"]
+mod card;
 #[path = "q2downloads.rs"]
 mod downloads;
 
@@ -50,8 +52,40 @@ use tokio::{
     sync::{mpsc, oneshot, watch},
 };
 
+/// Serving Q2 Pod's generic card-app pages (`--card-app`) rather than its built-in browser's.
+pub static CARD: AtomicBool = AtomicBool::new(false);
+/// A card app ends itself this long after it last played, downloaded, answered the page or took
+/// a key, as Smart Wi-Fi lets the radio go five minutes after the music stops.
+const IDLE: Duration = Duration::from_secs(300);
+static ACTIVE: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Something used the app just now.
+pub fn touch() {
+    *ACTIVE.lock().unwrap() = Some(Instant::now());
+}
+
+/// Whether nothing has used the app for IDLE: not playing, not downloading, no request or key.
+pub fn idle(offline: &OfflinePlayback) -> bool {
+    let downloading = offline
+        .download
+        .lock()
+        .unwrap()
+        .task
+        .as_ref()
+        .is_some_and(|t| !t.is_finished());
+    if downloading || crate::status_file::playing() {
+        touch();
+    }
+    ACTIVE
+        .lock()
+        .unwrap()
+        .get_or_insert_with(Instant::now)
+        .elapsed()
+        >= IDLE
+}
+
 /// This backend's version, answered by `caps`.
-pub const VERSION: &str = "q2-v1.9";
+pub const VERSION: &str = "q2-v1.11";
 const MAGIC: &str = "Q2SPOT/1";
 const MAX_REQUEST: usize = 8 * 1024;
 const MAX_RESPONSE: usize = 64 * 1024;
@@ -143,6 +177,7 @@ fn download_file() -> std::path::PathBuf {
 fn download_state(running: bool, message: &str) {
     let text = format!("downloading={}\nmessage={}\n", u8::from(running), message);
     write_atomic(&download_file(), text.as_bytes());
+    crate::status_file::set_hold(running);
 }
 
 struct OfflineQueue {
@@ -638,6 +673,8 @@ struct Row {
     position: Option<usize>,
     /// The cursor that continues after this row, for a page cut short.
     after: String,
+    /// A card app's row: the op a held Play/Pause sends, in `position`'s place.
+    hold: &'static str,
 }
 
 #[derive(Debug, Default)]
@@ -745,7 +782,10 @@ fn encode(id: &str, result: Result<Page, Fail>) -> Vec<u8> {
     // room for the header with the longest cursor
     let budget = MAX_RESPONSE - (MAGIC.len() + id.len() + 3 * (MAX_MESSAGE + MAX_CURSOR) + 32);
     for (i, row) in page.rows.iter().enumerate() {
-        let position = row.position.map(|p| p.to_string()).unwrap_or_default();
+        let position = match row.hold {
+            "" => row.position.map(|p| p.to_string()).unwrap_or_default(),
+            hold => hold.into(),
+        };
         let fields = [
             row.kind,
             &row.uri,
@@ -842,7 +882,11 @@ async fn answer(
         Ok(request) => {
             let mutating = OPS.iter().any(|&(name, .., m)| m && name == request.op);
             abortable.store(!mutating, Ordering::Relaxed);
+            touch();
             let run = async {
+                if CARD.load(Ordering::Relaxed) {
+                    return card::run(&request, &mut link, &signout, &offline, &mut flushed).await;
+                }
                 match request.op.as_str() {
                     "account" if offline_account(offline.cache.as_ref(), &link.borrow()) => {
                         Ok(Page::default())
