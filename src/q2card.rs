@@ -23,10 +23,58 @@ fn item(kind: &'static str, uri: &str, context: String, title: &str, subtitle: &
         kind,
         uri: uri.into(),
         context,
-        title: title.into(),
-        subtitle: subtitle.into(),
+        title: tr(title),
+        subtitle: tr(subtitle),
         ..Default::default()
     }
+}
+
+/// Q2 Pod's language: `LANG` under `[Q2POD]` in /mnt/data/config.ini, "" for English.
+fn language() -> String {
+    let ini = std::fs::read_to_string("/mnt/data/config.ini").unwrap_or_default();
+    let mut ours = false;
+    for line in ini.lines().map(str::trim) {
+        if line.starts_with('[') {
+            ours = line == "[Q2POD]";
+        } else if let Some((key, value)) = line.split_once('=').filter(|_| ours) {
+            if key.trim() == "LANG" {
+                return value.trim().into();
+            }
+        }
+    }
+    String::new()
+}
+
+/// s in Q2 Pod's language, while Q2 Pod's copy of its pack is there: from the app's own
+/// lang/<code>.tsv (lang.py's, from q2-langs), else from that copy, the lines whose key is their
+/// English; else s.
+fn tr(s: &str) -> String {
+    static TABLE: Mutex<Option<(String, HashMap<String, String>)>> = Mutex::new(None);
+    let code = language();
+    let copy = format!("/mnt/data/q2-lang-{code}.tsv");
+    if s.is_empty() || code.is_empty() || code.contains('/') || !Path::new(&copy).exists() {
+        return s.into();
+    }
+    let mut table = TABLE.lock().unwrap();
+    if table.as_ref().is_none_or(|(c, _)| *c != code) {
+        let mut lines = HashMap::new();
+        for file in [copy, format!("lang/{code}.tsv")] {
+            for line in std::fs::read_to_string(file).unwrap_or_default().lines() {
+                let mut f = line.split('\t');
+                if let (Some(key), Some(en), Some(text)) = (f.next(), f.next(), f.next()) {
+                    if key == en && !text.is_empty() {
+                        lines.insert(key.to_string(), text.to_string());
+                    }
+                }
+            }
+        }
+        *table = Some((code, lines));
+    }
+    table
+        .as_ref()
+        .and_then(|(_, lines)| lines.get(s))
+        .cloned()
+        .unwrap_or_else(|| s.into())
 }
 
 fn info(title: &str, subtitle: &str) -> Row {
@@ -41,6 +89,18 @@ fn page(rows: Vec<Row>) -> Result<Page, Fail> {
 }
 
 pub(super) async fn run(
+    request: &Request,
+    link: &mut watch::Receiver<Link>,
+    signout: &Signout,
+    offline: &Arc<OfflinePlayback>,
+    flushed: &mut Option<oneshot::Sender<()>>,
+) -> Result<Page, Fail> {
+    level(request, link, signout, offline, flushed)
+        .await
+        .map_err(|Fail(status, message)| Fail(status, tr(&message)))
+}
+
+async fn level(
     request: &Request,
     link: &mut watch::Receiver<Link>,
     signout: &Signout,
@@ -96,7 +156,7 @@ pub(super) async fn run(
                     "list",
                     "removeask",
                     "all\t".into(),
-                    "Clear All Downloads",
+                    "Clear All Downloads…",
                     "Keeps login and settings",
                 ),
             ]);
@@ -181,7 +241,14 @@ pub(super) async fn run(
     };
     let mut page = match op {
         "account" if offline_account(offline.cache.as_ref(), &link.borrow()) => Page::default(),
-        _ => super::run(&request, link, signout, offline, flushed).await?,
+        _ => {
+            let refused = librespot::core::audio_key::REFUSED.load(Ordering::Relaxed);
+            let page = super::run(&request, link, signout, offline, flushed).await?;
+            if matches!(op, "play" | "skip") {
+                wait_playing(refused).await?;
+            }
+            page
+        }
     };
     let mut rows: Vec<Row> = page.rows.drain(..).map(|r| card_row(op, r)).collect();
     let top = match op {
@@ -222,6 +289,33 @@ pub(super) async fn run(
     }
     page.rows = rows;
     Ok(page)
+}
+
+/// After a play: until the track plays, for at most 5 s. Should Spotify refuse its key, librespot
+/// would skip through the whole list, refused each time, and a pause doesn't stop it while it
+/// loads: the reply says so, and librespot exits for its launcher to start it again, idle.
+async fn wait_playing(refused: usize) -> Result<(), Fail> {
+    for _ in 0..50 {
+        if crate::status_file::playing() {
+            break;
+        }
+        if librespot::core::audio_key::REFUSED.load(Ordering::Relaxed) != refused {
+            tokio::spawn(async {
+                tokio::time::sleep(Duration::from_millis(500)).await; // the reply out first
+                std::process::exit(1);
+            });
+            return Err(Fail(
+                Status::Refused,
+                format!(
+                    "{}. {}",
+                    tr("Spotify refused this account"),
+                    tr("Its tracks can't play on the Q2")
+                ),
+            ));
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    Ok(())
 }
 
 /// Whether the firmware lists `word` among its card-app features.

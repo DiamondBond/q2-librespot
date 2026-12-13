@@ -1,5 +1,8 @@
 use std::{collections::HashMap, io::Write, time::Duration};
 
+/// Keys Spotify has refused (librespot#1649): an account whose tracks can't play here.
+pub static REFUSED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 use byteorder::{BigEndian, ByteOrder, WriteBytesExt};
 use bytes::Bytes;
 use thiserror::Error;
@@ -60,6 +63,7 @@ impl AudioKeyManager {
                     .map_err(|_| AudioKeyError::Channel)?
             }
             PacketType::AesKeyError => {
+                REFUSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 error!(
                     "error audio key {:x} {:x}",
                     data.as_ref()[0],
