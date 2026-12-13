@@ -14,7 +14,7 @@ firmware's own Spotify page runs. Nothing is flashed for it.
   card-run.sh  installed as .librespot/run: the card app's restart loop, ended
                by librespot's exit 0 after five idle minutes or a TERM
   q2app, icon.png
-               the card app's manifest (name=Spotify, source=1) and row icon
+               the card app's manifest (name=Spotify, source=1, seek=1) and row icon
   test_card_run.py
                card-run.sh with a stand-in librespot
   launcher.sh  installed as .spotify/run: librespot in a restart loop, in the

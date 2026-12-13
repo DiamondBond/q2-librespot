@@ -212,12 +212,22 @@ pub(super) async fn run(
         rows.insert(0, top);
     }
     match op {
+        // a track started: firmware with the word opens the app's Now Playing over the list
+        "play" | "skip" | "playcollection" | "playdownload" if caps("nowplaying") => {
+            page.message = "nowplaying".into()
+        }
         "account" => rows.push(item("list", "signoutask", String::new(), "Sign Out", "")),
         "jobs" => page.message = "refresh".into(), // its progress, every 2 s while shown
         _ => {}
     }
     page.rows = rows;
     Ok(page)
+}
+
+/// Whether the firmware lists `word` among its card-app features.
+fn caps(word: &str) -> bool {
+    std::fs::read_to_string("/tmp/q2-addon.caps")
+        .is_ok_and(|c| c.split_ascii_whitespace().any(|w| w == word))
 }
 
 /// One of the built-in browser's rows, from `op`'s reply, in the card-app kinds.
