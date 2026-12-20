@@ -39,12 +39,15 @@ def launch(tmp, librespot):
 # the old folder's login moves in; a failure is restarted and an exit 0 ends the loop
 with tempfile.TemporaryDirectory(prefix="q2-card-") as tmp:
     root, app = launch(tmp, 'echo "$@" >> "$T/args"; [ -e "$T/again" ] && exit 0; : > "$T/again"; exit 1\n')
+    moved = root / "card/.q2/apps/librespot"
+    moved.parent.mkdir(parents=True)
+    app = app.rename(moved)
     old = root / "card/.spotify"
     (old / "cache").mkdir(parents=True)
     (old / "cache/credentials.json").write_text("login")
     (old / ".cache-size").write_text("4096M")
     (old / "librespot").write_text("old binary")
-    env = dict(os.environ, T=tmp, PATH=f"{root / 'bin'}:/usr/bin:/bin")
+    env = dict(os.environ, T=tmp, Q2_APP_DIR=str(app), PATH=f"{root / 'bin'}:/usr/bin:/bin")
     subprocess.run(shell + [str(app / "run")], env=env, check=True, timeout=10)
     assert gone(pathlib.Path(tmp, "pid")), "the loop didn't end on exit 0"
     args = pathlib.Path(tmp, "args").read_text().splitlines()

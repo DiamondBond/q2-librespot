@@ -1,19 +1,22 @@
 #!/bin/sh
-# Installed as /mnt/mmc/.librespot/run: Spotify as a Q2 Pod card app (Q2 Pod 2.0.2 and later, whose
+# Installed as run in the app folder: Spotify as a Q2 Pod card app (Q2 Pod 2.0.2 and later, whose
 # patch/addon.c runs it from Streaming's Spotify row and stops it with a TERM to the loop's pid in
 # /tmp/q2-librespot). librespot restarts after a failure, waiting 5 s and doubling to a minute; its
 # exit 0, after five idle minutes, ends the loop. .cache-size ("4096M") caps the audio cache, 2G
 # when it is missing or malformed, and .quality (96, 160 or 320; 320 by default) is the bitrate in
 # kbit/s, both read at each start. The first run moves the login, the downloads and those two
 # files from .spotify, where Q2 Pod 2.0.1 and older kept Spotify, and deletes that folder.
-cd /mnt/mmc/.librespot || exit 1
+cd "${Q2_APP_DIR:-$(dirname "$0")}" || exit 1
 pid=/tmp/q2-librespot
 [ -f $pid ] && kill -0 "$(cat $pid)" 2> /dev/null && exit 0
-if [ -d ../.spotify ] && [ ! -e cache ]; then
+old=/mnt/mmc/.spotify
+if [ -d "$old" ] && [ ! -e cache ]; then
     for f in cache .cache-size .quality; do
-        [ -e ../.spotify/$f ] && mv ../.spotify/$f .
+        [ -e "$old/$f" ] && mv "$old/$f" .
     done
-    [ -e ../.spotify/cache ] || rm -rf ../.spotify
+    if [ ! -e "$old/cache" ] && [ ! -e "$old/.cache-size" ] && [ ! -e "$old/.quality" ]; then
+        rm -rf "$old"
+    fi
 fi
 (
     child=
