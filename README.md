@@ -4,6 +4,8 @@ This fork runs librespot on the **Shanling Q2** as a Spotify Connect speaker for
 
 **Install:** on Q2 Pod 2.0.2 or later, install **Spotify** from **Library → App Store**. Open **Streaming → Spotify**, then pick **Q2** in the Spotify app on a phone on the same Wi-Fi. The login is saved in `.librespot/cache/` and kept by App Store updates; the App Store's **Remove** deletes it with the app. The first start moves the login, downloads, `.cache-size` and `.quality` from `.spotify`, where Q2 Pod 2.0.1 and older kept Spotify, and deletes that folder. By hand: unzip `q2-librespot-*.zip` from the [latest release](https://github.com/DiamondBond/q2-librespot/releases/latest) to the card's root with the Q2 powered off. It holds `.librespot/` for Q2 Pod 2.0.2 and later, and `.spotify/` for 2.0.1 and older.
 
+After Q2 Pod moves Spotify, use `.q2/apps/librespot/` for the `cache/` folder, `.quality` and `.cache-size`. For a manual update, copy the contents of the ZIP’s `.librespot/` folder into the installed folder.
+
 Spotify plays and downloads at 320 kbit/s; a file `.librespot/.quality` containing `160` or `96` lowers it, and `.librespot/.cache-size` (such as `4096M`, 2 GB without it) caps the audio cache. Open a Spotify playlist and select **Download Playlist**: **Downloads** shows progress, and **Downloaded Tracks** plays complete cached songs without Wi-Fi. With nothing played, downloaded or browsed for five minutes, the app ends itself; its row starts it again.
 
 Building it yourself and how it works: [contrib/shanlingq2/README](contrib/shanlingq2/README).
